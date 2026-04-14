@@ -16,6 +16,20 @@ export function useTrendingArticles() {
   })
 }
 
+export function useHNTopStories() {
+  return useQuery<Article[]>({
+    queryKey: ['articles', 'hn-top'],
+    queryFn: () => window.electronAPI.getHNTop()
+  })
+}
+
+export function useHNBestStories() {
+  return useQuery<Article[]>({
+    queryKey: ['articles', 'hn-best'],
+    queryFn: () => window.electronAPI.getHNBest()
+  })
+}
+
 export function useSearchArticles(query: string) {
   return useQuery<Article[]>({
     queryKey: ['articles', 'search', query],

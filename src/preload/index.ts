@@ -5,6 +5,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('articles:latest', category, limit),
   getTrending: (limit?: number) =>
     ipcRenderer.invoke('articles:trending', limit),
+  getHNTop: (limit?: number) =>
+    ipcRenderer.invoke('articles:hn-top', limit),
+  getHNBest: (limit?: number) =>
+    ipcRenderer.invoke('articles:hn-best', limit),
   searchArticles: (query: string) =>
     ipcRenderer.invoke('articles:search', query),
   addBookmark: (article: unknown) =>

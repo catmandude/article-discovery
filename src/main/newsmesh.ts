@@ -1,4 +1,5 @@
 const BASE_URL = 'https://api.newsmesh.co/v1'
+const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
 function getApiKey(): string {
   const key = process.env.NEWSMESH_API_KEY
@@ -21,20 +22,56 @@ interface NewsMeshArticle {
   author: string | null
 }
 
+const cache = new Map<string, { data: NewsMeshArticle[]; ts: number }>()
+
+function getCached(key: string): NewsMeshArticle[] | null {
+  const entry = cache.get(key)
+  if (entry && Date.now() - entry.ts < CACHE_TTL) {
+    return entry.data
+  }
+  cache.delete(key)
+  return null
+}
+
+function setCache(key: string, data: NewsMeshArticle[]): void {
+  cache.set(key, { data, ts: Date.now() })
+}
+
 async function apiFetch(endpoint: string, params: Record<string, string> = {}): Promise<NewsMeshArticle[]> {
+  const cacheKey = `${endpoint}:${JSON.stringify(params)}`
+  const cached = getCached(cacheKey)
+  if (cached) return cached
+
   const url = new URL(`${BASE_URL}/${endpoint}`)
   url.searchParams.set('apiKey', getApiKey())
   for (const [key, value] of Object.entries(params)) {
     if (value) url.searchParams.set(key, value)
   }
 
-  const response = await fetch(url.toString())
-  if (!response.ok) {
-    throw new Error(`NewsMesh API error: ${response.status} ${response.statusText}`)
+  let lastError: Error | null = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)))
+    }
+
+    const response = await fetch(url.toString())
+
+    if (response.status === 429) {
+      lastError = new Error('Rate limited — retrying...')
+      continue
+    }
+
+    if (!response.ok) {
+      throw new Error(`NewsMesh API error: ${response.status} ${response.statusText}`)
+    }
+
+    const data = await response.json()
+    const articles: NewsMeshArticle[] = Array.isArray(data) ? data : data.articles ?? data.data ?? []
+    setCache(cacheKey, articles)
+    return articles
   }
 
-  const data = await response.json()
-  return Array.isArray(data) ? data : data.articles ?? data.data ?? []
+  throw lastError ?? new Error('NewsMesh API request failed after retries')
 }
 
 export async function fetchLatest(category?: string, limit?: number): Promise<NewsMeshArticle[]> {
